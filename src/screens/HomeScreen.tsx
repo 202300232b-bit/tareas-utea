@@ -111,7 +111,6 @@ export function HomeScreen({ navigation, usuario }: Props) {
       curso: item.curso,
       fechaEntrega: item.fechaEntrega || new Date().toISOString().slice(0, 10),
       prioridad: nuevaPrioridad,
-      completada: nuevoEstado === 'Presente',
     });
   };
 

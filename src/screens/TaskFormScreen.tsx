@@ -55,7 +55,6 @@ export function TaskFormScreen({ navigation, route, usuario }: Props) {
           curso: grado.trim(),
           fechaEntrega: datoApoderado,
           prioridad,
-          completada: prioridad === 'Baja',
         });
       } else {
         await crearTarea(usuario.uid, {
@@ -63,7 +62,6 @@ export function TaskFormScreen({ navigation, route, usuario }: Props) {
           curso: grado.trim(),
           fechaEntrega: datoApoderado,
           prioridad,
-          completada: prioridad === 'Baja',
         });
       }
       navigation.goBack();
