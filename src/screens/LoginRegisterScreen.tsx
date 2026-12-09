@@ -115,7 +115,7 @@ export function LoginRegisterScreen() {
           <View style={styles.wrapper}>
             <View style={styles.brandHeader}>
               <View style={styles.logoCircle}>
-                <Ionicons name="school" size={32} color={colors.white} />
+                <Ionicons name="school" size={32} color={colors.gold} />
               </View>
               <Text style={styles.appTitle}>TareasUTEA</Text>
               <Text style={styles.appSubtitle}>
@@ -279,10 +279,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   logoCircle: {
-    width: 64,
-    height: 64,
+    width: 68,
+    height: 68,
     borderRadius: radius.xl,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 2,
+    borderColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -291,7 +293,7 @@ const styles = StyleSheet.create({
   appTitle: {
     fontSize: 28,
     fontWeight: '800',
-    color: colors.primary,
+    color: colors.primaryDark,
     letterSpacing: -0.4,
   },
   appSubtitle: {

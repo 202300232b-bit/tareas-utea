@@ -4,6 +4,16 @@
 export type Prioridad = 'Alta' | 'Media' | 'Baja';
 
 /**
+ * Cursos predefinidos sugeridos para estudiantes de la UTEA.
+ */
+export const CURSOS_PREDEFINIDOS = [
+  'Ingeniería de Software',
+  'Base de Datos',
+  'Redes',
+  'Gestión de Proyectos',
+] as const;
+
+/**
  * Representa una tarea académica registrada por un estudiante.
  * Corresponde a la colección `tareas` en Cloud Firestore.
  */
@@ -28,4 +38,4 @@ export interface TareaInput {
   prioridad: Prioridad;
 }
 
-export type FiltroTareas = 'pendientes' | 'completadas';
+export type FiltroTareas = 'todas' | 'pendientes' | 'completadas' | 'prioridad_alta';

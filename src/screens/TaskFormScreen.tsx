@@ -21,7 +21,7 @@ import {
   shadows,
   spacing,
 } from '../components';
-import { Prioridad, Usuario } from '../models';
+import { CURSOS_PREDEFINIDOS, Prioridad, Usuario } from '../models';
 import { AppStackParamList } from '../navigation/types';
 import { actualizarTarea, crearTarea, eliminarTarea } from '../services';
 
@@ -32,7 +32,17 @@ type TaskFormScreenProps = NativeStackScreenProps<
   usuario: Usuario;
 };
 
-const PRIORIDADES: Prioridad[] = ['Alta', 'Media', 'Baja'];
+const PRIORIDADES: Array<{
+  nivel: Prioridad;
+  color: string;
+  bg: string;
+}> = [
+  { nivel: 'Alta', color: colors.danger, bg: colors.dangerBg },
+  { nivel: 'Media', color: colors.warning, bg: colors.warningBg },
+  { nivel: 'Baja', color: colors.success, bg: colors.successBg },
+];
+
+const OPCIONES_CURSO = [...CURSOS_PREDEFINIDOS, 'Otro'] as const;
 
 function sumarDiasIso(dias: number): string {
   const fecha = new Date();
@@ -59,6 +69,10 @@ function esFechaValida(valor: string): boolean {
   );
 }
 
+function esCursoPredefinido(curso: string): boolean {
+  return (CURSOS_PREDEFINIDOS as readonly string[]).includes(curso);
+}
+
 export function TaskFormScreen({
   navigation,
   route,
@@ -67,10 +81,22 @@ export function TaskFormScreen({
   const tareaEditar = route.params?.tarea;
   const esEdicion = Boolean(tareaEditar);
 
+  const cursoInicial = tareaEditar?.curso?.trim() || '';
+  const inicialEsPredefinido = cursoInicial ? esCursoPredefinido(cursoInicial) : false;
+
   const [titulo, setTitulo] = useState(tareaEditar?.titulo ?? '');
-  const [curso, setCurso] = useState(tareaEditar?.curso ?? '');
+  const [cursoSeleccionado, setCursoSeleccionado] = useState<string>(
+    esEdicion
+      ? inicialEsPredefinido
+        ? cursoInicial
+        : 'Otro'
+      : ''
+  );
+  const [cursoPersonalizado, setCursoPersonalizado] = useState<string>(
+    esEdicion && !inicialEsPredefinido ? cursoInicial || 'General' : ''
+  );
   const [fechaEntrega, setFechaEntrega] = useState(
-    tareaEditar?.fechaEntrega ?? sumarDiasIso(1)
+    tareaEditar?.fechaEntrega || sumarDiasIso(1)
   );
   const [prioridad, setPrioridad] = useState<Prioridad>(
     tareaEditar?.prioridad ?? 'Media'
@@ -87,6 +113,13 @@ export function TaskFormScreen({
   const [modalEliminarVisible, setModalEliminarVisible] = useState(false);
   const [eliminando, setEliminando] = useState(false);
 
+  function obtenerCursoFinal(): string {
+    if (cursoSeleccionado === 'Otro') {
+      return cursoPersonalizado.trim();
+    }
+    return cursoSeleccionado.trim();
+  }
+
   function validarFormulario(): boolean {
     const nuevosErrores: {
       titulo?: string;
@@ -97,9 +130,15 @@ export function TaskFormScreen({
     if (!titulo.trim()) {
       nuevosErrores.titulo = 'Ingresa el título de la tarea.';
     }
-    if (!curso.trim()) {
-      nuevosErrores.curso = 'Ingresa el nombre del curso.';
+
+    const cursoFinal = obtenerCursoFinal();
+    if (!cursoFinal) {
+      nuevosErrores.curso =
+        cursoSeleccionado === 'Otro'
+          ? 'Escribe el nombre de tu curso o asignatura.'
+          : 'Selecciona un curso o elige "Otro".';
     }
+
     if (!fechaEntrega.trim()) {
       nuevosErrores.fechaEntrega = 'Ingresa la fecha de entrega.';
     } else if (!esFechaValida(fechaEntrega)) {
@@ -120,7 +159,7 @@ export function TaskFormScreen({
     try {
       const payload = {
         titulo: titulo.trim(),
-        curso: curso.trim(),
+        curso: obtenerCursoFinal(),
         fechaEntrega: fechaEntrega.trim(),
         prioridad,
       };
@@ -173,9 +212,12 @@ export function TaskFormScreen({
           >
             <Ionicons name="arrow-back" size={22} color={colors.white} />
           </Pressable>
-          <Text style={styles.headerTitle}>
-            {esEdicion ? 'Editar tarea' : 'Nueva tarea'}
-          </Text>
+          <View>
+            <Text style={styles.headerSubtitle}>TareasUTEA</Text>
+            <Text style={styles.headerTitle}>
+              {esEdicion ? 'Editar tarea' : 'Nueva tarea'}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -208,18 +250,64 @@ export function TaskFormScreen({
               error={erroresCampos.titulo}
             />
 
-            <StitchInput
-              label="Curso"
-              placeholder="Ej. Ingeniería de Software"
-              value={curso}
-              onChangeText={(text) => {
-                setCurso(text);
-                if (erroresCampos.curso) {
-                  setErroresCampos((prev) => ({ ...prev, curso: undefined }));
-                }
-              }}
-              error={erroresCampos.curso}
-            />
+            <View style={styles.section}>
+              <Text style={styles.sectionLabel}>Curso / Asignatura</Text>
+              <View style={styles.coursesGrid}>
+                {OPCIONES_CURSO.map((opcion) => {
+                  const seleccionado = cursoSeleccionado === opcion;
+                  return (
+                    <Pressable
+                      key={opcion}
+                      onPress={() => {
+                        setCursoSeleccionado(opcion);
+                        if (erroresCampos.curso) {
+                          setErroresCampos((prev) => ({ ...prev, curso: undefined }));
+                        }
+                      }}
+                      style={[
+                        styles.courseChip,
+                        seleccionado && styles.courseChipSelected,
+                      ]}
+                    >
+                      <Ionicons
+                        name={opcion === 'Otro' ? 'create-outline' : 'book-outline'}
+                        size={14}
+                        color={seleccionado ? colors.white : colors.primaryDark}
+                      />
+                      <Text
+                        style={[
+                          styles.courseChipText,
+                          seleccionado && styles.courseChipTextSelected,
+                        ]}
+                      >
+                        {opcion}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {cursoSeleccionado === 'Otro' && (
+                <View style={styles.customCourseBox}>
+                  <StitchInput
+                    label="Nombre del curso"
+                    placeholder="Ej. Arquitectura de Computadores"
+                    value={cursoPersonalizado}
+                    onChangeText={(text) => {
+                      setCursoPersonalizado(text);
+                      if (erroresCampos.curso) {
+                        setErroresCampos((prev) => ({ ...prev, curso: undefined }));
+                      }
+                    }}
+                    error={erroresCampos.curso}
+                  />
+                </View>
+              )}
+
+              {cursoSeleccionado !== 'Otro' && Boolean(erroresCampos.curso) && (
+                <Text style={styles.fieldErrorText}>{erroresCampos.curso}</Text>
+              )}
+            </View>
 
             <StitchInput
               label="Fecha de entrega (AAAA-MM-DD)"
@@ -268,9 +356,9 @@ export function TaskFormScreen({
             </View>
 
             <View style={styles.prioritySection}>
-              <Text style={styles.priorityLabel}>Prioridad</Text>
+              <Text style={styles.sectionLabel}>Prioridad</Text>
               <View style={styles.priorityRow}>
-                {PRIORIDADES.map((nivel) => {
+                {PRIORIDADES.map(({ nivel, color, bg }) => {
                   const seleccionado = prioridad === nivel;
                   return (
                     <Pressable
@@ -278,13 +366,21 @@ export function TaskFormScreen({
                       onPress={() => setPrioridad(nivel)}
                       style={[
                         styles.priorityChip,
-                        seleccionado && styles.priorityChipSelected,
+                        seleccionado
+                          ? { backgroundColor: color, borderColor: color }
+                          : { backgroundColor: bg, borderColor: bg },
                       ]}
                     >
+                      <View
+                        style={[
+                          styles.priorityDot,
+                          { backgroundColor: seleccionado ? colors.white : color },
+                        ]}
+                      />
                       <Text
                         style={[
                           styles.priorityChipText,
-                          seleccionado && styles.priorityChipTextSelected,
+                          { color: seleccionado ? colors.white : color },
                         ]}
                       >
                         {nivel}
@@ -349,9 +445,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
+    borderBottomWidth: 3,
+    borderBottomColor: colors.gold,
   },
   headerContent: {
     width: '100%',
@@ -362,12 +460,19 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   backButton: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: radius.full,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.skyAccent,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   headerTitle: {
     fontSize: 20,
@@ -380,7 +485,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: layout.maxContentWidth,
+    maxWidth: 720,
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
     padding: spacing.xl,
@@ -403,6 +508,52 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontWeight: '600',
   },
+  section: {
+    marginBottom: spacing.md,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  coursesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  courseChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 1,
+    borderRadius: radius.full,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+  },
+  courseChipSelected: {
+    backgroundColor: colors.primaryDark,
+    borderColor: colors.primaryDark,
+  },
+  courseChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  courseChipTextSelected: {
+    color: colors.white,
+  },
+  customCourseBox: {
+    marginTop: spacing.md,
+  },
+  fieldErrorText: {
+    marginTop: spacing.xs + 2,
+    fontSize: 12,
+    color: colors.danger,
+    fontWeight: '500',
+  },
   quickDatesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -424,37 +575,28 @@ const styles = StyleSheet.create({
   prioritySection: {
     marginBottom: spacing.xl,
   },
-  priorityLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
   priorityRow: {
     flexDirection: 'row',
     gap: spacing.sm,
   },
   priorityChip: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     minHeight: 44,
     borderRadius: radius.md,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  priorityChipSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  priorityDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
   },
   priorityChipText: {
     fontSize: 14,
     fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  priorityChipTextSelected: {
-    color: colors.white,
   },
   actionsGroup: {
     gap: spacing.md,

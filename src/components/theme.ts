@@ -2,13 +2,17 @@ import { Platform } from 'react-native';
 
 /**
  * Tokens visuales de TareasUTEA bajo los lineamientos de Google Stitch
- * y la paleta institucional definida en project-rules.md.
+ * con identidad universitaria institucional (#0F2C59 / #1D4ED8) y acentos dorados/celestes.
  */
 export const colors = {
-  primary: '#1E3A8A',       // Azul Institucional
+  primaryDark: '#0F2C59',   // Azul institucional profundo
+  primary: '#1D4ED8',       // Azul universitario vibrante
   primaryLight: '#EFF6FF',
-  primaryHover: '#172554',
-  secondary: '#3B82F6',     // Celeste
+  primaryHover: '#1E3A8A',
+  secondary: '#0284C7',     // Celeste accesible
+  skyAccent: '#38BDF8',     // Celeste claro para acentos sobre azul oscuro
+  gold: '#F59E0B',          // Acento dorado universitario
+  goldLight: '#FEF3C7',
   background: '#F8FAFC',    // Fondo claro
   surface: '#FFFFFF',
   surfaceMuted: '#F1F5F9',
@@ -44,28 +48,28 @@ export const radius = {
 } as const;
 
 export const layout = {
-  maxContentWidth: 680,
+  maxContentWidth: 960,
 } as const;
 
 export const shadows = Platform.select({
   web: {
     card: {
-      boxShadow: '0px 4px 14px rgba(15, 23, 42, 0.06)',
+      boxShadow: '0px 6px 20px rgba(15, 44, 89, 0.06)',
     },
     floating: {
-      boxShadow: '0px 8px 20px rgba(30, 58, 138, 0.28)',
+      boxShadow: '0px 10px 24px rgba(15, 44, 89, 0.28)',
     },
   },
   default: {
     card: {
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.06,
-      shadowRadius: 8,
-      elevation: 2,
+      shadowColor: '#0F2C59',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.07,
+      shadowRadius: 10,
+      elevation: 3,
     },
     floating: {
-      shadowColor: '#1E3A8A',
+      shadowColor: '#0F2C59',
       shadowOffset: { width: 0, height: 6 },
       shadowOpacity: 0.25,
       shadowRadius: 10,

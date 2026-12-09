@@ -34,10 +34,20 @@ function normalizarTimestamp(valor: unknown): number {
 }
 
 function normalizarPrioridad(valor: unknown): Prioridad {
-  if (valor === 'Alta' || valor === 'Media' || valor === 'Baja') {
-    return valor;
+  if (typeof valor === 'string') {
+    const limpio = valor.trim().toLowerCase();
+    if (limpio === 'alta') return 'Alta';
+    if (limpio === 'media') return 'Media';
+    if (limpio === 'baja') return 'Baja';
   }
   return 'Media';
+}
+
+function normalizarCurso(valor: unknown): string {
+  if (typeof valor === 'string' && valor.trim().length > 0) {
+    return valor.trim();
+  }
+  return 'General';
 }
 
 /**
@@ -63,9 +73,13 @@ export function suscribirTareas(
         return {
           id: documento.id,
           userId: String(data.userId || userId),
-          titulo: String(data.titulo || ''),
-          curso: String(data.curso || ''),
-          fechaEntrega: String(data.fechaEntrega || ''),
+          titulo:
+            typeof data.titulo === 'string' && data.titulo.trim().length > 0
+              ? data.titulo.trim()
+              : 'Tarea sin título',
+          curso: normalizarCurso(data.curso),
+          fechaEntrega:
+            typeof data.fechaEntrega === 'string' ? data.fechaEntrega.trim() : '',
           prioridad: normalizarPrioridad(data.prioridad),
           completada: Boolean(data.completada),
           createdAt: normalizarTimestamp(data.createdAt),
