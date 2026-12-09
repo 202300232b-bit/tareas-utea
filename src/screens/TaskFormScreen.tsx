@@ -11,12 +11,13 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Prioridad } from '../models';
+import { Prioridad, Usuario } from '../models';
 import { AppStackParamList } from '../navigation/types';
-import { observarSesion } from '../services/authService';
 import { actualizarTarea, crearTarea } from '../services/taskService';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'FormularioTarea'>;
+type Props = NativeStackScreenProps<AppStackParamList, 'FormularioTarea'> & {
+  usuario: Usuario;
+};
 
 const GRADOS = [
   '1° Primaria - A',
@@ -30,11 +31,11 @@ const GRADOS = [
   '3° Secundaria - A',
 ];
 
-export function TaskFormScreen({ navigation, route }: Props) {
+export function TaskFormScreen({ navigation, route, usuario }: Props) {
   const existente = route.params?.tarea;
   const [nombre, setNombre] = useState(existente?.titulo || '');
   const [grado, setGrado] = useState(existente?.curso || '1° Primaria - A');
-  const [dniApoderado, setDniApoderado] = useState(existente?.descripcion || '');
+  const [dniApoderado, setDniApoderado] = useState(existente?.fechaEntrega || '');
   const [prioridad, setPrioridad] = useState<Prioridad>(existente?.prioridad || 'Baja');
   const [guardando, setGuardando] = useState(false);
 
@@ -47,30 +48,25 @@ export function TaskFormScreen({ navigation, route }: Props) {
 
     setGuardando(true);
     try {
-      const fechaHoy = new Date().toISOString().slice(0, 10);
+      const datoApoderado = dniApoderado.trim() || 'Sin DNI registrado';
       if (existente) {
         await actualizarTarea(existente.id, {
           titulo: nombre.trim(),
           curso: grado.trim(),
-          descripcion: dniApoderado.trim(),
-          fechaEntrega: fechaHoy,
+          fechaEntrega: datoApoderado,
           prioridad,
           completada: prioridad === 'Baja',
         });
-        navigation.goBack();
       } else {
-        observarSesion(async (usuario) => {
-          if (!usuario) return;
-          await crearTarea(usuario.uid, {
-            titulo: nombre.trim(),
-            curso: grado.trim(),
-            descripcion: dniApoderado.trim(),
-            fechaEntrega: fechaHoy,
-            prioridad,
-          });
-          navigation.goBack();
+        await crearTarea(usuario.uid, {
+          titulo: nombre.trim(),
+          curso: grado.trim(),
+          fechaEntrega: datoApoderado,
+          prioridad,
+          completada: prioridad === 'Baja',
         });
       }
+      navigation.goBack();
     } catch {
       setGuardando(false);
     }

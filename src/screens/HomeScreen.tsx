@@ -12,25 +12,29 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Prioridad, Tarea } from '../models';
+import { Prioridad, Tarea, Usuario } from '../models';
 import { AppStackParamList } from '../navigation/types';
-import { cerrarSesion, observarSesion } from '../services/authService';
+import { cerrarSesion } from '../services/authService';
 import {
   actualizarTarea,
   eliminarTarea,
   suscribirTareas,
 } from '../services/taskService';
 
-type Props = NativeStackScreenProps<AppStackParamList, 'Home'>;
+type Props = NativeStackScreenProps<AppStackParamList, 'Home'> & {
+  usuario: Usuario;
+};
+
 type FiltroAsistencia = 'todos' | 'Presente' | 'Tardanza' | 'Falta';
 
-export function HomeScreen({ navigation }: Props) {
+export function HomeScreen({ navigation, usuario }: Props) {
   const [registros, setRegistros] = useState<Tarea[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [docenteNombre, setDocenteNombre] = useState('Docente');
-  const [docenteCorreo, setDocenteCorreo] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [filtro, setFiltro] = useState<FiltroAsistencia>('todos');
+
+  const docenteNombre =
+    usuario.nombre || usuario.correo.split('@')[0].toUpperCase();
 
   const fechaHoy = useMemo(() => {
     const hoy = new Date();
@@ -43,26 +47,16 @@ export function HomeScreen({ navigation }: Props) {
   }, []);
 
   useEffect(() => {
-    let unsubTareas: (() => void) | undefined;
-    const unsubAuth = observarSesion((usuario) => {
-      if (usuario) {
-        setDocenteNombre(usuario.nombre || usuario.correo.split('@')[0].toUpperCase());
-        setDocenteCorreo(usuario.correo);
-        unsubTareas = suscribirTareas(
-          usuario.uid,
-          (items) => {
-            setRegistros(items);
-            setCargando(false);
-          },
-          () => setCargando(false)
-        );
-      }
-    });
-    return () => {
-      unsubAuth();
-      if (unsubTareas) unsubTareas();
-    };
-  }, []);
+    const unsubTareas = suscribirTareas(
+      usuario.uid,
+      (items) => {
+        setRegistros(items);
+        setCargando(false);
+      },
+      () => setCargando(false)
+    );
+    return () => unsubTareas();
+  }, [usuario.uid]);
 
   const estadoDesdePrioridad = (p: Prioridad): 'Presente' | 'Tardanza' | 'Falta' => {
     if (p === 'Baja') return 'Presente';
@@ -78,10 +72,17 @@ export function HomeScreen({ navigation }: Props) {
 
   const stats = useMemo(() => {
     const total = registros.length;
-    const presentes = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Presente').length;
-    const tardanzas = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Tardanza').length;
-    const faltas = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Falta').length;
-    const porcentaje = total === 0 ? 0 : Math.round(((presentes + tardanzas * 0.5) / total) * 100);
+    const presentes = registros.filter(
+      (r) => estadoDesdePrioridad(r.prioridad) === 'Presente'
+    ).length;
+    const tardanzas = registros.filter(
+      (r) => estadoDesdePrioridad(r.prioridad) === 'Tardanza'
+    ).length;
+    const faltas = registros.filter(
+      (r) => estadoDesdePrioridad(r.prioridad) === 'Falta'
+    ).length;
+    const porcentaje =
+      total === 0 ? 0 : Math.round(((presentes + tardanzas * 0.5) / total) * 100);
     return { total, presentes, tardanzas, faltas, porcentaje };
   }, [registros]);
 
@@ -93,20 +94,22 @@ export function HomeScreen({ navigation }: Props) {
         !q ||
         item.titulo.toLowerCase().includes(q) ||
         item.curso.toLowerCase().includes(q) ||
-        item.descripcion.toLowerCase().includes(q);
+        item.fechaEntrega.toLowerCase().includes(q);
       if (!coincideTexto) return false;
       if (filtro !== 'todos' && estado !== filtro) return false;
       return true;
     });
   }, [registros, busqueda, filtro]);
 
-  const marcarAsistencia = async (item: Tarea, nuevoEstado: 'Presente' | 'Tardanza' | 'Falta') => {
+  const marcarAsistencia = async (
+    item: Tarea,
+    nuevoEstado: 'Presente' | 'Tardanza' | 'Falta'
+  ) => {
     const nuevaPrioridad = prioridadDesdeEstado(nuevoEstado);
     await actualizarTarea(item.id, {
       titulo: item.titulo,
-      descripcion: item.descripcion,
       curso: item.curso,
-      fechaEntrega: new Date().toISOString().slice(0, 10),
+      fechaEntrega: item.fechaEntrega || new Date().toISOString().slice(0, 10),
       prioridad: nuevaPrioridad,
       completada: nuevoEstado === 'Presente',
     });
@@ -126,7 +129,6 @@ export function HomeScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Encabezado Institucional Rural */}
         <View style={styles.header}>
           <View style={styles.headerInner}>
             <View style={styles.userRow}>
@@ -134,10 +136,12 @@ export function HomeScreen({ navigation }: Props) {
                 <Text style={styles.avatarText}>🏫</Text>
               </View>
               <View>
-                <Text style={styles.badge}>ASISTEESCOLAR • REGISTRO RURAL OFFLINE-READY</Text>
+                <Text style={styles.badge}>
+                  ASISTEESCOLAR • REGISTRO RURAL OFFLINE-READY
+                </Text>
                 <Text style={styles.greeting}>Prof. {docenteNombre}</Text>
                 <Text style={styles.dateText}>📅 {fechaHoy}</Text>
-                {!!docenteCorreo && <Text style={styles.email}>{docenteCorreo}</Text>}
+                {!!usuario.correo && <Text style={styles.email}>{usuario.correo}</Text>}
               </View>
             </View>
             <TouchableOpacity style={styles.logoutBtn} onPress={cerrarSesion}>
@@ -147,7 +151,6 @@ export function HomeScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.container}>
-          {/* 4 Tarjetas Resumen */}
           <View style={styles.statsRow}>
             <View style={[styles.statCard, { borderTopColor: '#0F2C59' }]}>
               <Text style={styles.statLabel}>👥 Total</Text>
@@ -167,10 +170,11 @@ export function HomeScreen({ navigation }: Props) {
             </View>
           </View>
 
-          {/* Barra de Asistencia del Día */}
           <View style={styles.progressBox}>
             <View style={styles.progressHeader}>
-              <Text style={styles.progressTitle}>📊 Índice de asistencia diaria del aula</Text>
+              <Text style={styles.progressTitle}>
+                📊 Índice de asistencia diaria del aula
+              </Text>
               <Text style={styles.progressPct}>{stats.porcentaje}%</Text>
             </View>
             <View style={styles.progressTrack}>
@@ -178,7 +182,6 @@ export function HomeScreen({ navigation }: Props) {
             </View>
           </View>
 
-          {/* Buscador y Filtros */}
           <TextInput
             style={styles.searchInput}
             placeholder="🔍 Buscar estudiante por nombre, DNI o grado/sección..."
@@ -187,7 +190,11 @@ export function HomeScreen({ navigation }: Props) {
             onChangeText={setBusqueda}
           />
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsRow}
+          >
             {(
               [
                 ['todos', `Todos (${stats.total})`],
@@ -201,18 +208,21 @@ export function HomeScreen({ navigation }: Props) {
                 style={[styles.chip, filtro === key && styles.chipActive]}
                 onPress={() => setFiltro(key)}
               >
-                <Text style={[styles.chipText, filtro === key && styles.chipTextActive]}>{label}</Text>
+                <Text style={[styles.chipText, filtro === key && styles.chipTextActive]}>
+                  {label}
+                </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
 
-          {/* Padrón de Estudiantes */}
           {cargando ? (
             <ActivityIndicator size="large" color="#0F2C59" style={{ marginTop: 40 }} />
           ) : filtrados.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyEmoji}>🎒</Text>
-              <Text style={styles.emptyTitle}>No hay estudiantes registrados en esta vista</Text>
+              <Text style={styles.emptyTitle}>
+                No hay estudiantes registrados en esta vista
+              </Text>
               <Text style={styles.emptySub}>
                 Presiona "➕ Matricular alumno" para añadir estudiantes a tu aula.
               </Text>
@@ -221,7 +231,11 @@ export function HomeScreen({ navigation }: Props) {
             filtrados.map((alumno) => {
               const estado = estadoDesdePrioridad(alumno.prioridad);
               const borderColor =
-                estado === 'Presente' ? '#16A34A' : estado === 'Falta' ? '#DC2626' : '#D97706';
+                estado === 'Presente'
+                  ? '#16A34A'
+                  : estado === 'Falta'
+                    ? '#DC2626'
+                    : '#D97706';
 
               return (
                 <View key={alumno.id} style={[styles.card, { borderLeftColor: borderColor }]}>
@@ -229,16 +243,20 @@ export function HomeScreen({ navigation }: Props) {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cardTitle}>🧑‍🎓 {alumno.titulo}</Text>
                       <View style={styles.metaRow}>
-                        <Text style={styles.metaTag}>🏫 {alumno.curso || 'Grado General'}</Text>
-                        {!!alumno.descripcion && (
-                          <Text style={styles.metaTag}>🪪 {alumno.descripcion}</Text>
+                        <Text style={styles.metaTag}>
+                          🏫 {alumno.curso || 'Grado General'}
+                        </Text>
+                        {!!alumno.fechaEntrega && (
+                          <Text style={styles.metaTag}>🪪 {alumno.fechaEntrega}</Text>
                         )}
                       </View>
                     </View>
                     <View style={styles.rightActions}>
                       <TouchableOpacity
                         style={styles.iconBtn}
-                        onPress={() => navigation.navigate('FormularioTarea', { tarea: alumno })}
+                        onPress={() =>
+                          navigation.navigate('FormularioTarea', { tarea: alumno })
+                        }
                       >
                         <Text style={styles.iconBtnText}>✏️</Text>
                       </TouchableOpacity>
@@ -251,16 +269,23 @@ export function HomeScreen({ navigation }: Props) {
                     </View>
                   </View>
 
-                  {/* Selector Rápido de Asistencia */}
                   <View style={styles.attendanceRow}>
                     <TouchableOpacity
                       style={[
                         styles.attBtn,
-                        estado === 'Presente' && { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+                        estado === 'Presente' && {
+                          backgroundColor: '#16A34A',
+                          borderColor: '#16A34A',
+                        },
                       ]}
                       onPress={() => marcarAsistencia(alumno, 'Presente')}
                     >
-                      <Text style={[styles.attText, estado === 'Presente' && styles.attTextActive]}>
+                      <Text
+                        style={[
+                          styles.attText,
+                          estado === 'Presente' && styles.attTextActive,
+                        ]}
+                      >
                         ✅ Presente
                       </Text>
                     </TouchableOpacity>
@@ -268,11 +293,19 @@ export function HomeScreen({ navigation }: Props) {
                     <TouchableOpacity
                       style={[
                         styles.attBtn,
-                        estado === 'Tardanza' && { backgroundColor: '#D97706', borderColor: '#D97706' },
+                        estado === 'Tardanza' && {
+                          backgroundColor: '#D97706',
+                          borderColor: '#D97706',
+                        },
                       ]}
                       onPress={() => marcarAsistencia(alumno, 'Tardanza')}
                     >
-                      <Text style={[styles.attText, estado === 'Tardanza' && styles.attTextActive]}>
+                      <Text
+                        style={[
+                          styles.attText,
+                          estado === 'Tardanza' && styles.attTextActive,
+                        ]}
+                      >
                         ⏰ Tardanza
                       </Text>
                     </TouchableOpacity>
@@ -280,11 +313,19 @@ export function HomeScreen({ navigation }: Props) {
                     <TouchableOpacity
                       style={[
                         styles.attBtn,
-                        estado === 'Falta' && { backgroundColor: '#DC2626', borderColor: '#DC2626' },
+                        estado === 'Falta' && {
+                          backgroundColor: '#DC2626',
+                          borderColor: '#DC2626',
+                        },
                       ]}
                       onPress={() => marcarAsistencia(alumno, 'Falta')}
                     >
-                      <Text style={[styles.attText, estado === 'Falta' && styles.attTextActive]}>
+                      <Text
+                        style={[
+                          styles.attText,
+                          estado === 'Falta' && styles.attTextActive,
+                        ]}
+                      >
                         ❌ Falta
                       </Text>
                     </TouchableOpacity>
@@ -380,7 +421,12 @@ const styles = StyleSheet.create({
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   progressTitle: { fontSize: 13, fontWeight: '700', color: '#1E293B' },
   progressPct: { fontSize: 13, fontWeight: '800', color: '#16A34A' },
-  progressTrack: { height: 10, backgroundColor: '#E2E8F0', borderRadius: 999, overflow: 'hidden' },
+  progressTrack: {
+    height: 10,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
   progressFill: { height: '100%', backgroundColor: '#16A34A', borderRadius: 999 },
   searchInput: {
     backgroundColor: '#FFFFFF',
@@ -415,7 +461,12 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
+  cardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
   cardTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   metaTag: {
