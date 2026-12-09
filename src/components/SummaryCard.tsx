@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { colors, radius, shadows, spacing } from './theme';
 
 interface SummaryCardProps {
@@ -18,7 +18,7 @@ export function SummaryCard({ total, pendientes, completadas }: SummaryCardProps
         <View style={[styles.card, styles.totalCard]}>
           <View style={styles.headerRow}>
             <View style={[styles.iconBadge, styles.totalBadge]}>
-              <Ionicons name="layers-outline" size={17} color={colors.primary} />
+              <AppIcon name="layers-outline" size={17} color={colors.primary} />
             </View>
             <Text style={styles.label} numberOfLines={1}>
               Total
@@ -33,7 +33,7 @@ export function SummaryCard({ total, pendientes, completadas }: SummaryCardProps
         <View style={[styles.card, styles.pendingCard]}>
           <View style={styles.headerRow}>
             <View style={[styles.iconBadge, styles.pendingBadge]}>
-              <Ionicons name="time-outline" size={17} color={colors.warning} />
+              <AppIcon name="time-outline" size={17} color={colors.warning} />
             </View>
             <Text style={styles.label} numberOfLines={1}>
               Pendientes
@@ -48,7 +48,7 @@ export function SummaryCard({ total, pendientes, completadas }: SummaryCardProps
         <View style={[styles.card, styles.completedCard]}>
           <View style={styles.headerRow}>
             <View style={[styles.iconBadge, styles.completedBadge]}>
-              <Ionicons name="checkmark-done-outline" size={17} color={colors.success} />
+              <AppIcon name="checkmark-done-outline" size={17} color={colors.success} />
             </View>
             <Text style={styles.label} numberOfLines={1}>
               Completadas
@@ -64,7 +64,7 @@ export function SummaryCard({ total, pendientes, completadas }: SummaryCardProps
       <View style={styles.progressCard}>
         <View style={styles.progressHeader}>
           <View style={styles.progressTitleRow}>
-            <Ionicons name="trending-up-outline" size={18} color={colors.primary} />
+            <AppIcon name="trending-up-outline" size={18} color={colors.primary} />
             <Text style={styles.progressTitle}>Avance académico</Text>
           </View>
           <View style={styles.percentPill}>
@@ -105,10 +105,10 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    minWidth: 96,
+    minWidth: 0,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: spacing.md + 2,
+    padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows?.card,

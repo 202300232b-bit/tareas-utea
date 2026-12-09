@@ -1,6 +1,6 @@
 import React from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { StitchButton } from './StitchButton';
 import { colors, radius, shadows, spacing } from './theme';
 
@@ -31,7 +31,7 @@ export function ConfirmModal({
       <View style={styles.backdrop}>
         <View style={styles.dialog}>
           <View style={styles.iconCircle}>
-            <Ionicons name="warning-outline" size={26} color={colors.danger} />
+            <AppIcon name="warning-outline" size={26} color={colors.danger} />
           </View>
           <Text style={styles.title}>{titulo}</Text>
           <Text style={styles.message}>{mensaje}</Text>

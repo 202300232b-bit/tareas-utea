@@ -7,7 +7,7 @@ import {
   TextInputProps,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { colors, radius, spacing } from './theme';
 
 interface StitchInputProps extends TextInputProps {
@@ -56,7 +56,7 @@ export function StitchInput({
             accessibilityLabel={oculto ? 'Mostrar contraseña' : 'Ocultar contraseña'}
             style={styles.eyeButton}
           >
-            <Ionicons
+            <AppIcon
               name={oculto ? 'eye-outline' : 'eye-off-outline'}
               size={20}
               color={colors.textSecondary}

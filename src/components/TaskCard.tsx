@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { Prioridad, Tarea } from '../models';
 import { colors, radius, shadows, spacing } from './theme';
 
@@ -86,7 +86,7 @@ export function TaskCard({
               : `Marcar ${tarea.titulo} como completada`
           }
         >
-          <Ionicons
+          <AppIcon
             name={tarea.completada ? 'checkmark-circle' : 'ellipse-outline'}
             size={26}
             color={tarea.completada ? colors.success : colors.primary}
@@ -111,14 +111,14 @@ export function TaskCard({
 
           <View style={styles.metaRow}>
             <View style={styles.courseChip}>
-              <Ionicons name="book-outline" size={14} color={colors.primaryDark} />
+              <AppIcon name="book-outline" size={14} color={colors.primaryDark} />
               <Text style={styles.courseText} numberOfLines={1}>
                 {cursoActual}
               </Text>
             </View>
 
             <View style={styles.dateChip}>
-              <Ionicons name="calendar-outline" size={14} color={colors.textSecondary} />
+              <AppIcon name="calendar-outline" size={14} color={colors.textSecondary} />
               <Text style={styles.dateText}>
                 {formatearFechaLegible(tarea.fechaEntrega)}
               </Text>
@@ -135,7 +135,7 @@ export function TaskCard({
             tarea.completada && styles.actionPillCompleted,
           ]}
         >
-          <Ionicons
+          <AppIcon
             name={tarea.completada ? 'refresh-outline' : 'checkmark-outline'}
             size={15}
             color={tarea.completada ? colors.success : colors.primary}
@@ -156,7 +156,7 @@ export function TaskCard({
             style={styles.iconAction}
             accessibilityLabel={`Editar ${tarea.titulo}`}
           >
-            <Ionicons name="create-outline" size={18} color={colors.primary} />
+            <AppIcon name="create-outline" size={18} color={colors.primary} />
             <Text style={styles.editText}>Editar</Text>
           </Pressable>
 
@@ -165,7 +165,7 @@ export function TaskCard({
             style={[styles.iconAction, styles.deleteAction]}
             accessibilityLabel={`Eliminar ${tarea.titulo}`}
           >
-            <Ionicons name="trash-outline" size={18} color={colors.danger} />
+            <AppIcon name="trash-outline" size={18} color={colors.danger} />
             <Text style={styles.deleteText}>Eliminar</Text>
           </Pressable>
         </View>

@@ -9,8 +9,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
+  AppIcon,
   StitchButton,
   StitchInput,
   colors,
@@ -115,7 +115,7 @@ export function LoginRegisterScreen() {
           <View style={styles.wrapper}>
             <View style={styles.brandHeader}>
               <View style={styles.logoCircle}>
-                <Ionicons name="school" size={32} color={colors.gold} />
+                <AppIcon name="school" size={32} color={colors.gold} />
               </View>
               <Text style={styles.appTitle}>TareasUTEA</Text>
               <Text style={styles.appSubtitle}>
@@ -125,7 +125,7 @@ export function LoginRegisterScreen() {
 
             {!firebaseListo && (
               <View style={styles.configBanner}>
-                <Ionicons name="information-circle" size={20} color={colors.warning} />
+                <AppIcon name="information-circle" size={20} color={colors.warning} />
                 <Text style={styles.configBannerText}>
                   Firebase aún no está configurado. Pega tus credenciales en{' '}
                   <Text style={styles.bold}>src/services/firebaseConfig.ts</Text> o en tu
@@ -176,7 +176,7 @@ export function LoginRegisterScreen() {
 
               {Boolean(errorGeneral) && (
                 <View style={styles.errorBanner}>
-                  <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                  <AppIcon name="alert-circle" size={18} color={colors.danger} />
                   <Text style={styles.errorBannerText}>{errorGeneral}</Text>
                 </View>
               )}

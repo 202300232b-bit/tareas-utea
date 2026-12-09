@@ -1,4 +1,5 @@
 export * from './theme';
+export * from './AppIcon';
 export * from './StitchInput';
 export * from './StitchButton';
 export * from './SummaryCard';

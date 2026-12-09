@@ -5,9 +5,10 @@ import {
   StyleProp,
   StyleSheet,
   Text,
+  View,
   ViewStyle,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon, AppIconName } from './AppIcon';
 import { colors, radius, spacing } from './theme';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger';
@@ -18,7 +19,7 @@ interface StitchButtonProps {
   variante?: ButtonVariant;
   cargando?: boolean;
   deshabilitado?: boolean;
-  icono?: keyof typeof Ionicons.glyphMap;
+  icono?: AppIconName;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -57,12 +58,9 @@ export function StitchButton({
       ) : (
         <>
           {icono && (
-            <Ionicons
-              name={icono}
-              size={18}
-              color={textColor}
-              style={styles.icon}
-            />
+            <View style={styles.icon}>
+              <AppIcon name={icono} size={18} color={textColor} />
+            </View>
           )}
           <Text style={[styles.text, { color: textColor }]}>{titulo}</Text>
         </>

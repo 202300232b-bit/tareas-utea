@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon, AppIconName } from './AppIcon';
 import { FiltroTareas } from '../models';
 import { colors, radius, spacing } from './theme';
 
@@ -25,7 +25,7 @@ export function FilterTabs({
     id: FiltroTareas;
     etiqueta: string;
     cantidad: number;
-    icono: keyof typeof Ionicons.glyphMap;
+    icono: AppIconName;
   }> = [
     { id: 'todas', etiqueta: 'Todas', cantidad: totalTodas, icono: 'apps-outline' },
     { id: 'pendientes', etiqueta: 'Pendientes', cantidad: totalPendientes, icono: 'time-outline' },
@@ -49,7 +49,7 @@ export function FilterTabs({
               pressed && !activo && styles.chipPressed,
             ]}
           >
-            <Ionicons
+            <AppIcon
               name={opcion.icono}
               size={15}
               color={

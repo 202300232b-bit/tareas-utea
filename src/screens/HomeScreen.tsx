@@ -1,598 +1,476 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
-  Pressable,
+  Alert,
+  Platform,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  ConfirmModal,
-  FilterTabs,
-  StitchButton,
-  SummaryCard,
-  TaskCard,
-  colors,
-  layout,
-  radius,
-  shadows,
-  spacing,
-} from '../components';
-import { FiltroTareas, Tarea, Usuario } from '../models';
+import { Prioridad, Tarea } from '../models';
 import { AppStackParamList } from '../navigation/types';
+import { cerrarSesion, observarSesion } from '../services/authService';
 import {
-  cambiarEstadoTarea,
-  cerrarSesion,
+  actualizarTarea,
   eliminarTarea,
   suscribirTareas,
-} from '../services';
+} from '../services/taskService';
 
-type HomeScreenProps = NativeStackScreenProps<AppStackParamList, 'Home'> & {
-  usuario: Usuario;
-};
+type Props = NativeStackScreenProps<AppStackParamList, 'Home'>;
+type FiltroAsistencia = 'todos' | 'Presente' | 'Tardanza' | 'Falta';
 
-function obtenerIniciales(nombre: string, correo: string): string {
-  const limpio = nombre.trim();
-  if (limpio.length > 0) {
-    const partes = limpio.split(/\s+/).filter(Boolean);
-    if (partes.length >= 2) {
-      return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
-    }
-    return limpio.slice(0, 2).toUpperCase();
-  }
-  const correoLimpio = correo.trim();
-  return correoLimpio ? correoLimpio.slice(0, 2).toUpperCase() : 'UT';
-}
-
-export function HomeScreen({ navigation, usuario }: HomeScreenProps) {
-  const [tareas, setTareas] = useState<Tarea[]>([]);
-  const [filtro, setFiltro] = useState<FiltroTareas>('todas');
+export function HomeScreen({ navigation }: Props) {
+  const [registros, setRegistros] = useState<Tarea[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [docenteNombre, setDocenteNombre] = useState('Docente');
+  const [docenteCorreo, setDocenteCorreo] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [cargandoLista, setCargandoLista] = useState(true);
-  const [errorLista, setErrorLista] = useState('');
+  const [filtro, setFiltro] = useState<FiltroAsistencia>('todos');
 
-  const [tareaAEliminar, setTareaAEliminar] = useState<Tarea | null>(null);
-  const [eliminando, setEliminando] = useState(false);
+  const fechaHoy = useMemo(() => {
+    const hoy = new Date();
+    return hoy.toLocaleDateString('es-PE', {
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+  }, []);
 
   useEffect(() => {
-    setCargandoLista(true);
-    setErrorLista('');
-
-    const unsubscribe = suscribirTareas(
-      usuario.uid,
-      (lista) => {
-        setTareas(lista);
-        setCargandoLista(false);
-      },
-      (mensajeError) => {
-        setErrorLista(mensajeError);
-        setCargandoLista(false);
+    let unsubTareas: (() => void) | undefined;
+    const unsubAuth = observarSesion((usuario) => {
+      if (usuario) {
+        setDocenteNombre(usuario.nombre || usuario.correo.split('@')[0].toUpperCase());
+        setDocenteCorreo(usuario.correo);
+        unsubTareas = suscribirTareas(
+          usuario.uid,
+          (items) => {
+            setRegistros(items);
+            setCargando(false);
+          },
+          () => setCargando(false)
+        );
       }
-    );
-
-    return () => unsubscribe();
-  }, [usuario.uid]);
-
-  const totalTodas = tareas.length;
-  const totalPendientes = useMemo(
-    () => tareas.filter((t) => !t.completada).length,
-    [tareas]
-  );
-  const totalCompletadas = useMemo(
-    () => tareas.filter((t) => t.completada).length,
-    [tareas]
-  );
-  const totalPrioridadAlta = useMemo(
-    () => tareas.filter((t) => t.prioridad === 'Alta').length,
-    [tareas]
-  );
-
-  const tareasFiltradas = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-
-    return tareas.filter((t) => {
-      if (filtro === 'pendientes' && t.completada) return false;
-      if (filtro === 'completadas' && !t.completada) return false;
-      if (filtro === 'prioridad_alta' && t.prioridad !== 'Alta') return false;
-
-      if (!termino) return true;
-      const coincideTitulo = t.titulo.toLowerCase().includes(termino);
-      const coincideCurso = t.curso.toLowerCase().includes(termino);
-      return coincideTitulo || coincideCurso;
     });
-  }, [tareas, filtro, busqueda]);
+    return () => {
+      unsubAuth();
+      if (unsubTareas) unsubTareas();
+    };
+  }, []);
 
-  const iniciales = useMemo(
-    () => obtenerIniciales(usuario.nombre, usuario.correo),
-    [usuario.nombre, usuario.correo]
-  );
+  const estadoDesdePrioridad = (p: Prioridad): 'Presente' | 'Tardanza' | 'Falta' => {
+    if (p === 'Baja') return 'Presente';
+    if (p === 'Alta') return 'Falta';
+    return 'Tardanza';
+  };
 
-  async function manejarToggleCompletada(tarea: Tarea) {
-    setErrorLista('');
-    try {
-      await cambiarEstadoTarea(tarea.id, !tarea.completada);
-    } catch {
-      setErrorLista('No se pudo actualizar el estado de la tarea.');
-    }
-  }
+  const prioridadDesdeEstado = (estado: 'Presente' | 'Tardanza' | 'Falta'): Prioridad => {
+    if (estado === 'Presente') return 'Baja';
+    if (estado === 'Falta') return 'Alta';
+    return 'Media';
+  };
 
-  async function confirmarEliminacion() {
-    if (!tareaAEliminar) {
+  const stats = useMemo(() => {
+    const total = registros.length;
+    const presentes = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Presente').length;
+    const tardanzas = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Tardanza').length;
+    const faltas = registros.filter((r) => estadoDesdePrioridad(r.prioridad) === 'Falta').length;
+    const porcentaje = total === 0 ? 0 : Math.round(((presentes + tardanzas * 0.5) / total) * 100);
+    return { total, presentes, tardanzas, faltas, porcentaje };
+  }, [registros]);
+
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return registros.filter((item) => {
+      const estado = estadoDesdePrioridad(item.prioridad);
+      const coincideTexto =
+        !q ||
+        item.titulo.toLowerCase().includes(q) ||
+        item.curso.toLowerCase().includes(q) ||
+        item.descripcion.toLowerCase().includes(q);
+      if (!coincideTexto) return false;
+      if (filtro !== 'todos' && estado !== filtro) return false;
+      return true;
+    });
+  }, [registros, busqueda, filtro]);
+
+  const marcarAsistencia = async (item: Tarea, nuevoEstado: 'Presente' | 'Tardanza' | 'Falta') => {
+    const nuevaPrioridad = prioridadDesdeEstado(nuevoEstado);
+    await actualizarTarea(item.id, {
+      titulo: item.titulo,
+      descripcion: item.descripcion,
+      curso: item.curso,
+      fechaEntrega: new Date().toISOString().slice(0, 10),
+      prioridad: nuevaPrioridad,
+      completada: nuevoEstado === 'Presente',
+    });
+  };
+
+  const confirmarEliminar = (id: string, nombre: string) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm(`¿Retirar a ${nombre} del padrón del aula?`)) eliminarTarea(id);
       return;
     }
-
-    setEliminando(true);
-    setErrorLista('');
-    try {
-      await eliminarTarea(tareaAEliminar.id);
-      setTareaAEliminar(null);
-    } catch {
-      setErrorLista('No se pudo eliminar la tarea. Inténtalo nuevamente.');
-    } finally {
-      setEliminando(false);
-    }
-  }
-
-  async function manejarCerrarSesion() {
-    try {
-      await cerrarSesion();
-    } catch {
-      setErrorLista('No se pudo cerrar la sesión. Inténtalo nuevamente.');
-    }
-  }
-
-  function limpiarFiltros() {
-    setFiltro('todas');
-    setBusqueda('');
-  }
-
-  const hayFiltroOBusquedaActiva = filtro !== 'todas' || busqueda.trim().length > 0;
+    Alert.alert('Retirar alumno', `¿Eliminar a ${nombre} del padrón?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => eliminarTarea(id) },
+    ]);
+  };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.topBar}>
-        <View style={styles.topBarAccentGlow} />
-        <View style={styles.topBarContent}>
-          <View style={styles.universityRow}>
-            <View style={styles.brandBadge}>
-              <Ionicons name="school" size={15} color={colors.gold} />
-              <Text style={styles.brandLabel}>UTEA • Gestión Académica</Text>
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        {/* Encabezado Institucional Rural */}
+        <View style={styles.header}>
+          <View style={styles.headerInner}>
+            <View style={styles.userRow}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>🏫</Text>
+              </View>
+              <View>
+                <Text style={styles.badge}>ASISTEESCOLAR • REGISTRO RURAL OFFLINE-READY</Text>
+                <Text style={styles.greeting}>Prof. {docenteNombre}</Text>
+                <Text style={styles.dateText}>📅 {fechaHoy}</Text>
+                {!!docenteCorreo && <Text style={styles.email}>{docenteCorreo}</Text>}
+              </View>
             </View>
-
-            <Pressable
-              onPress={manejarCerrarSesion}
-              style={({ pressed }) => [
-                styles.logoutButton,
-                pressed && styles.logoutButtonPressed,
-              ]}
-              accessibilityLabel="Cerrar sesión"
-            >
-              <Ionicons name="log-out-outline" size={17} color={colors.white} />
-              <Text style={styles.logoutText}>Cerrar sesión</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.profileRow}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarInitials}>{iniciales}</Text>
-            </View>
-
-            <View style={styles.userInfo}>
-              <Text style={styles.greetingTitle} numberOfLines={1}>
-                Hola, {usuario.nombre}
-              </Text>
-              {Boolean(usuario.correo) && (
-                <View style={styles.emailRow}>
-                  <Ionicons name="mail-outline" size={13} color={colors.skyAccent} />
-                  <Text style={styles.userEmail} numberOfLines={1}>
-                    {usuario.correo}
-                  </Text>
-                </View>
-              )}
-            </View>
+            <TouchableOpacity style={styles.logoutBtn} onPress={cerrarSesion}>
+              <Text style={styles.logoutText}>🚪 Cerrar sesión</Text>
+            </TouchableOpacity>
           </View>
         </View>
-      </View>
 
-      <View style={styles.mainContainer}>
-        {cargandoLista ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Cargando tus tareas académicas...</Text>
+        <View style={styles.container}>
+          {/* 4 Tarjetas Resumen */}
+          <View style={styles.statsRow}>
+            <View style={[styles.statCard, { borderTopColor: '#0F2C59' }]}>
+              <Text style={styles.statLabel}>👥 Total</Text>
+              <Text style={[styles.statNum, { color: '#0F2C59' }]}>{stats.total}</Text>
+            </View>
+            <View style={[styles.statCard, { borderTopColor: '#16A34A' }]}>
+              <Text style={styles.statLabel}>✅ Presentes</Text>
+              <Text style={[styles.statNum, { color: '#16A34A' }]}>{stats.presentes}</Text>
+            </View>
+            <View style={[styles.statCard, { borderTopColor: '#D97706' }]}>
+              <Text style={styles.statLabel}>⏰ Tardanzas</Text>
+              <Text style={[styles.statNum, { color: '#D97706' }]}>{stats.tardanzas}</Text>
+            </View>
+            <View style={[styles.statCard, { borderTopColor: '#DC2626' }]}>
+              <Text style={styles.statLabel}>❌ Faltas</Text>
+              <Text style={[styles.statNum, { color: '#DC2626' }]}>{stats.faltas}</Text>
+            </View>
           </View>
-        ) : (
-          <FlatList
-            data={tareasFiltradas}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            ListHeaderComponent={
-              <View>
-                <SummaryCard
-                  total={totalTodas}
-                  pendientes={totalPendientes}
-                  completadas={totalCompletadas}
-                />
 
-                <View style={styles.searchBox}>
-                  <Ionicons name="search-outline" size={19} color={colors.textMuted} />
-                  <TextInput
-                    value={busqueda}
-                    onChangeText={setBusqueda}
-                    placeholder="Buscar por título o curso..."
-                    placeholderTextColor={colors.textMuted}
-                    style={styles.searchInput}
-                    autoCorrect={false}
-                  />
-                  {busqueda.length > 0 && (
-                    <Pressable
-                      onPress={() => setBusqueda('')}
-                      accessibilityLabel="Limpiar búsqueda"
-                      style={styles.clearSearchButton}
-                    >
-                      <Ionicons name="close-circle" size={19} color={colors.textMuted} />
-                    </Pressable>
-                  )}
-                </View>
+          {/* Barra de Asistencia del Día */}
+          <View style={styles.progressBox}>
+            <View style={styles.progressHeader}>
+              <Text style={styles.progressTitle}>📊 Índice de asistencia diaria del aula</Text>
+              <Text style={styles.progressPct}>{stats.porcentaje}%</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${stats.porcentaje}%` }]} />
+            </View>
+          </View>
 
-                <FilterTabs
-                  filtroActivo={filtro}
-                  onCambiarFiltro={setFiltro}
-                  totalTodas={totalTodas}
-                  totalPendientes={totalPendientes}
-                  totalCompletadas={totalCompletadas}
-                  totalPrioridadAlta={totalPrioridadAlta}
-                />
+          {/* Buscador y Filtros */}
+          <TextInput
+            style={styles.searchInput}
+            placeholder="🔍 Buscar estudiante por nombre, DNI o grado/sección..."
+            placeholderTextColor="#64748B"
+            value={busqueda}
+            onChangeText={setBusqueda}
+          />
 
-                {Boolean(errorLista) && (
-                  <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle" size={18} color={colors.danger} />
-                    <Text style={styles.errorText}>{errorLista}</Text>
-                  </View>
-                )}
-              </View>
-            }
-            renderItem={({ item }) => (
-              <TaskCard
-                tarea={item}
-                onToggleCompletada={manejarToggleCompletada}
-                onEditar={(tarea) => navigation.navigate('FormularioTarea', { tarea })}
-                onSolicitarEliminar={(tarea) => setTareaAEliminar(tarea)}
-              />
-            )}
-            ListEmptyComponent={
-              <View style={styles.emptyCard}>
-                <View style={styles.illustrationWrapper}>
-                  <View style={styles.emptyOuterRing}>
-                    <View style={styles.emptyIconCircle}>
-                      <Ionicons
-                        name={
-                          totalTodas === 0
-                            ? 'school-outline'
-                            : hayFiltroOBusquedaActiva
-                              ? 'search-outline'
-                              : 'checkmark-done-circle-outline'
-                        }
-                        size={36}
-                        color={colors.primary}
-                      />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+            {(
+              [
+                ['todos', `Todos (${stats.total})`],
+                ['Presente', `✅ Presentes (${stats.presentes})`],
+                ['Tardanza', `⏰ Tardanzas (${stats.tardanzas})`],
+                ['Falta', `❌ Faltas (${stats.faltas})`],
+              ] as [FiltroAsistencia, string][]
+            ).map(([key, label]) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.chip, filtro === key && styles.chipActive]}
+                onPress={() => setFiltro(key)}
+              >
+                <Text style={[styles.chipText, filtro === key && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Padrón de Estudiantes */}
+          {cargando ? (
+            <ActivityIndicator size="large" color="#0F2C59" style={{ marginTop: 40 }} />
+          ) : filtrados.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyEmoji}>🎒</Text>
+              <Text style={styles.emptyTitle}>No hay estudiantes registrados en esta vista</Text>
+              <Text style={styles.emptySub}>
+                Presiona "➕ Matricular alumno" para añadir estudiantes a tu aula.
+              </Text>
+            </View>
+          ) : (
+            filtrados.map((alumno) => {
+              const estado = estadoDesdePrioridad(alumno.prioridad);
+              const borderColor =
+                estado === 'Presente' ? '#16A34A' : estado === 'Falta' ? '#DC2626' : '#D97706';
+
+              return (
+                <View key={alumno.id} style={[styles.card, { borderLeftColor: borderColor }]}>
+                  <View style={styles.cardTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardTitle}>🧑‍🎓 {alumno.titulo}</Text>
+                      <View style={styles.metaRow}>
+                        <Text style={styles.metaTag}>🏫 {alumno.curso || 'Grado General'}</Text>
+                        {!!alumno.descripcion && (
+                          <Text style={styles.metaTag}>🪪 {alumno.descripcion}</Text>
+                        )}
+                      </View>
+                    </View>
+                    <View style={styles.rightActions}>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => navigation.navigate('FormularioTarea', { tarea: alumno })}
+                      >
+                        <Text style={styles.iconBtnText}>✏️</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => confirmarEliminar(alumno.id, alumno.titulo)}
+                      >
+                        <Text style={styles.iconBtnText}>🗑️</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
-                  <View style={styles.emptyAccentBadge}>
-                    <Ionicons
-                      name={totalTodas === 0 ? 'sparkles' : 'filter'}
-                      size={14}
-                      color={colors.primaryDark}
-                    />
+
+                  {/* Selector Rápido de Asistencia */}
+                  <View style={styles.attendanceRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.attBtn,
+                        estado === 'Presente' && { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+                      ]}
+                      onPress={() => marcarAsistencia(alumno, 'Presente')}
+                    >
+                      <Text style={[styles.attText, estado === 'Presente' && styles.attTextActive]}>
+                        ✅ Presente
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.attBtn,
+                        estado === 'Tardanza' && { backgroundColor: '#D97706', borderColor: '#D97706' },
+                      ]}
+                      onPress={() => marcarAsistencia(alumno, 'Tardanza')}
+                    >
+                      <Text style={[styles.attText, estado === 'Tardanza' && styles.attTextActive]}>
+                        ⏰ Tardanza
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.attBtn,
+                        estado === 'Falta' && { backgroundColor: '#DC2626', borderColor: '#DC2626' },
+                      ]}
+                      onPress={() => marcarAsistencia(alumno, 'Falta')}
+                    >
+                      <Text style={[styles.attText, estado === 'Falta' && styles.attTextActive]}>
+                        ❌ Falta
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
-
-                <Text style={styles.emptyTitle}>
-                  {totalTodas === 0
-                    ? '¡Comienza a organizar tu ciclo!'
-                    : 'No encontramos tareas con ese criterio'}
-                </Text>
-                <Text style={styles.emptyDescription}>
-                  {totalTodas === 0
-                    ? 'Registra tus trabajos, prácticas y exámenes por curso para no olvidar ninguna fecha de entrega.'
-                    : 'Prueba cambiando el filtro seleccionado o limpiando el texto de búsqueda.'}
-                </Text>
-
-                {totalTodas === 0 ? (
-                  <StitchButton
-                    titulo="Registrar primera tarea"
-                    icono="add-circle-outline"
-                    onPress={() => navigation.navigate('FormularioTarea')}
-                    style={styles.emptyButton}
-                  />
-                ) : (
-                  hayFiltroOBusquedaActiva && (
-                    <StitchButton
-                      titulo="Mostrar todas las tareas"
-                      variante="outline"
-                      icono="refresh-outline"
-                      onPress={limpiarFiltros}
-                      style={styles.emptyButton}
-                    />
-                  )
-                )}
-              </View>
-            }
-          />
-        )}
-
-        <View style={styles.fabContainer}>
-          <StitchButton
-            titulo="Nueva tarea"
-            icono="add-outline"
-            onPress={() => navigation.navigate('FormularioTarea')}
-            style={[styles.fabButton, shadows?.floating]}
-          />
+              );
+            })
+          )}
         </View>
-      </View>
+      </ScrollView>
 
-      <ConfirmModal
-        visible={Boolean(tareaAEliminar)}
-        titulo="¿Eliminar tarea?"
-        mensaje={
-          tareaAEliminar
-            ? `¿Seguro que deseas eliminar "${tareaAEliminar.titulo}"? Esta acción no se puede deshacer.`
-            : ''
-        }
-        cargando={eliminando}
-        onCancelar={() => setTareaAEliminar(null)}
-        onConfirmar={confirmarEliminacion}
-      />
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => navigation.navigate('FormularioTarea', {})}
+      >
+        <Text style={styles.fabText}>➕ Matricular alumno</Text>
+      </TouchableOpacity>
     </SafeAreaView>
   );
 }
 
+export default HomeScreen;
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
+  scroll: { paddingBottom: 96 },
+  header: {
+    backgroundColor: '#0F2C59',
+    paddingVertical: 22,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
-  topBar: {
-    backgroundColor: colors.primaryDark,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md + 2,
-    paddingBottom: spacing.xl,
-    borderBottomLeftRadius: radius.xl,
-    borderBottomRightRadius: radius.xl,
-    borderBottomWidth: 3,
-    borderBottomColor: colors.gold,
-    overflow: 'hidden',
-  },
-  topBarAccentGlow: {
-    position: 'absolute',
-    right: -40,
-    top: -40,
-    width: 180,
-    height: 180,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(29, 78, 216, 0.45)',
-  },
-  topBarContent: {
+  headerInner: {
+    maxWidth: 960,
     width: '100%',
-    maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
-    gap: spacing.md,
-  },
-  universityRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  brandBadge: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(29, 78, 216, 0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.35)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 5,
-    borderRadius: radius.full,
+    flexWrap: 'wrap',
+    gap: 12,
   },
-  brandLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.white,
-    letterSpacing: 0.2,
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 7,
-    borderRadius: radius.md,
-  },
-  logoutButtonPressed: {
-    opacity: 0.8,
-  },
-  logoutText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  avatarCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#1E3A8A',
     borderWidth: 2,
-    borderColor: colors.gold,
+    borderColor: '#93C5FD',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitials: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.white,
-    letterSpacing: 0.5,
+  avatarText: { fontSize: 24 },
+  badge: { color: '#93C5FD', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  greeting: { color: '#FFFFFF', fontSize: 21, fontWeight: '800', marginTop: 2 },
+  dateText: { color: '#E2E8F0', fontSize: 12, marginTop: 2, textTransform: 'capitalize' },
+  email: { color: '#94A3B8', fontSize: 11, marginTop: 1 },
+  logoutBtn: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
-  userInfo: {
+  logoutText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  container: { maxWidth: 960, width: '100%', alignSelf: 'center', padding: 16 },
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  statCard: {
     flex: 1,
+    minWidth: 135,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    borderTopWidth: 4,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  greetingTitle: {
-    fontSize: 21,
-    fontWeight: '800',
-    color: colors.white,
+  statLabel: { fontSize: 13, color: '#475569', fontWeight: '600' },
+  statNum: { fontSize: 24, fontWeight: '800', marginTop: 4 },
+  progressBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 12,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  emailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 3,
-  },
-  userEmail: {
-    fontSize: 13,
-    color: '#DBEAFE',
-    fontWeight: '500',
-    flexShrink: 1,
-  },
-  mainContainer: {
-    flex: 1,
-    width: '100%',
-    maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
-  },
-  listContent: {
-    padding: spacing.lg,
-    paddingBottom: 96,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    minHeight: 46,
-    marginBottom: spacing.md,
-    ...shadows?.card,
-  },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  progressTitle: { fontSize: 13, fontWeight: '700', color: '#1E293B' },
+  progressPct: { fontSize: 13, fontWeight: '800', color: '#16A34A' },
+  progressTrack: { height: 10, backgroundColor: '#E2E8F0', borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: '#16A34A', borderRadius: 999 },
   searchInput: {
-    flex: 1,
-    fontSize: 14.5,
-    color: colors.textPrimary,
-    paddingVertical: spacing.sm,
-  },
-  clearSearchButton: {
-    padding: 2,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  loadingText: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: 14,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.dangerBg,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.danger,
-    fontWeight: '600',
-  },
-  emptyCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: spacing.xl + 4,
-    alignItems: 'center',
+    color: '#0F172A',
+    marginTop: 14,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginTop: spacing.xs,
-    ...shadows?.card,
+    borderColor: '#CBD5E1',
   },
-  illustrationWrapper: {
-    position: 'relative',
-    marginBottom: spacing.lg,
+  chipsRow: { marginTop: 12, marginBottom: 6 },
+  chip: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    marginRight: 8,
   },
-  emptyOuterRing: {
-    width: 88,
-    height: 88,
-    borderRadius: radius.full,
-    backgroundColor: '#E0F2FE',
+  chipActive: { backgroundColor: '#0F2C59' },
+  chipText: { color: '#334155', fontWeight: '600', fontSize: 13 },
+  chipTextActive: { color: '#FFFFFF' },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 12,
+    borderLeftWidth: 5,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  metaTag: {
+    backgroundColor: '#F1F5F9',
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  rightActions: { flexDirection: 'row', gap: 6 },
+  iconBtn: { backgroundColor: '#F1F5F9', padding: 8, borderRadius: 8 },
+  iconBtnText: { fontSize: 14 },
+  attendanceRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  attBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  emptyIconCircle: {
-    width: 66,
-    height: 66,
-    borderRadius: radius.full,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 2,
-    borderColor: colors.white,
+  attText: { fontSize: 13, fontWeight: '700', color: '#334155' },
+  attTextActive: { color: '#FFFFFF' },
+  emptyBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 32,
     alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 16,
   },
-  emptyAccentBadge: {
+  emptyEmoji: { fontSize: 42 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 8 },
+  emptySub: { fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 4 },
+  fab: {
     position: 'absolute',
-    right: -2,
-    bottom: 2,
-    width: 28,
-    height: 28,
-    borderRadius: radius.full,
-    backgroundColor: colors.gold,
-    borderWidth: 2,
-    borderColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
+    right: 24,
+    bottom: 24,
+    backgroundColor: '#0F2C59',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 999,
+    shadowColor: '#0F2C59',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 5,
   },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.xs + 2,
-  },
-  emptyDescription: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 380,
-  },
-  emptyButton: {
-    marginTop: spacing.lg,
-  },
-  fabContainer: {
-    position: 'absolute',
-    right: spacing.lg,
-    bottom: spacing.lg,
-  },
-  fabButton: {
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.xl,
-  },
+  fabText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
 });
